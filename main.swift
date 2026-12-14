@@ -3,16 +3,21 @@ import WebKit
 import UniformTypeIdentifiers
 
 @MainActor
-final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler {
+final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFieldDelegate {
     let url: URL
-    var text: String
+    var text: String     // always "\n" line endings, like the textarea; save() restores CRLF
+    var crlf: Bool
+    var modified: Date?  // the file's modification date when we last read or wrote it
     let window: NSWindow
     let web: WKWebView
+    let find = NSSearchField()
     let onClose: (Doc) -> Void
 
     init(url: URL, text: String, page: URL, nav: WKNavigationDelegate, onClose: @escaping (Doc) -> Void) {
         self.url = url
-        self.text = text
+        self.crlf = text.contains("\r\n")
+        self.text = text.replacingOccurrences(of: "\r\n", with: "\n")
+        self.modified = Doc.modDate(url)
         self.onClose = onClose
         let controller = WKUserContentController()
         let config = WKWebViewConfiguration()
@@ -27,9 +32,27 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         web.loadFileURL(page, allowingReadAccessTo: URL(fileURLWithPath: "/"))
         window.title = url.lastPathComponent
         window.representedURL = url
-        window.contentView = web
         window.isReleasedWhenClosed = false
         window.delegate = self
+
+        let content = NSView()
+        window.contentView = content
+        web.frame = content.bounds
+        web.autoresizingMask = [.width, .height]
+        content.addSubview(web)
+        find.frame = NSRect(x: content.bounds.width - 272, y: content.bounds.height - 40, width: 260, height: 28)
+        find.autoresizingMask = [.minXMargin, .minYMargin]
+        find.placeholderString = "搜尋"
+        find.sendsWholeSearchString = true
+        find.target = self
+        find.action = #selector(findFieldAction(_:))
+        find.delegate = self
+        find.isHidden = true
+        content.addSubview(find)
+    }
+
+    static func modDate(_ url: URL) -> Date? {
+        try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
     }
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -42,8 +65,17 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler {
     @objc func saveDocument(_ sender: Any?) { _ = save() }
 
     func save() -> Bool {
+        if Doc.modDate(url) != modified {
+            let alert = NSAlert()
+            alert.messageText = "「\(url.lastPathComponent)」已被其他程式修改"
+            alert.informativeText = "儲存會覆蓋對方的修改。"
+            alert.addButton(withTitle: "取消")
+            alert.addButton(withTitle: "覆蓋")
+            guard alert.runModal() == .alertSecondButtonReturn else { return false }
+        }
         do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
+            try (crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text).write(to: url, atomically: true, encoding: .utf8)
+            modified = Doc.modDate(url)
             window.isDocumentEdited = false
             return true
         } catch {
@@ -65,6 +97,51 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         case .alertThirdButtonReturn: return true
         default: return false
         }
+    }
+
+    /// Picks up edits made by other apps, unless the user has unsaved edits here (save() warns about those instead).
+    func reloadIfChanged() {
+        guard !window.isDocumentEdited, Doc.modDate(url) != modified,
+              let raw = try? String(contentsOf: url, encoding: .utf8) else { return }
+        modified = Doc.modDate(url)
+        crlf = raw.contains("\r\n")
+        text = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        let json = String(data: try! JSONEncoder().encode(text), encoding: .utf8)!
+        web.evaluateJavaScript("load(\(json))", completionHandler: nil)
+    }
+
+    func windowDidBecomeKey(_ n: Notification) { reloadIfChanged() }
+
+    @objc func showFind(_ sender: Any?) {
+        find.isHidden = false
+        window.makeFirstResponder(find)
+        find.selectText(nil)
+    }
+
+    @objc func findNext(_ sender: Any?) { find.stringValue.isEmpty ? showFind(nil) : search(backwards: false) }
+    @objc func findPrevious(_ sender: Any?) { find.stringValue.isEmpty ? showFind(nil) : search(backwards: true) }
+
+    /// Return searches forward, Shift-Return backward.
+    @objc func findFieldAction(_ sender: NSSearchField) {
+        search(backwards: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+    }
+
+    func search(backwards: Bool) {
+        guard !find.stringValue.isEmpty else { return }
+        let config = WKFindConfiguration()
+        config.backwards = backwards
+        config.wraps = true
+        web.find(find.stringValue, configuration: config) { result in
+            if !result.matchFound { NSSound.beep() }
+        }
+    }
+
+    /// Escape hides the search field and returns focus to the page.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        find.isHidden = true
+        window.makeFirstResponder(web)
+        return true
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
@@ -139,6 +216,12 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
 
     func show(_ url: URL) {
+        if let open = docs.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
+            open.window.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+            open.reloadIfChanged()
+            return
+        }
         guard let md = try? String(contentsOf: url, encoding: .utf8) else {
             NSAlert(error: CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: url.path])).runModal()
             return
@@ -221,9 +304,8 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         doc.addEventListener('load', measure, true);
         addEventListener('resize', measure);
         function toggleEdit() { if (document.body.classList.toggle('editing')) { measure(); editor.focus(); } }
-        // shortcut: textarea turns CRLF into LF, so saving a CRLF file rewrites its line endings.
-        editor.value = \(mdJSON);
-        render(editor.value);
+        function load(md) { editor.value = md; render(md); }
+        load(\(mdJSON));
         editor.addEventListener('input', () => { render(editor.value); webkit.messageHandlers.edit.postMessage(editor.value); });
         </script></body></html>
         """
@@ -284,7 +366,10 @@ MainActor.assumeIsolated {
                                         ("Cut", #selector(NSText.cut(_:)), "x"),
                                         ("Copy", #selector(NSText.copy(_:)), "c"),
                                         ("Paste", #selector(NSText.paste(_:)), "v"),
-                                        ("Select All", #selector(NSText.selectAll(_:)), "a")]))
+                                        ("Select All", #selector(NSText.selectAll(_:)), "a"),
+                                        ("Find…", #selector(Doc.showFind(_:)), "f"),
+                                        ("Find Next", #selector(Doc.findNext(_:)), "g"),
+                                        ("Find Previous", #selector(Doc.findPrevious(_:)), "G")]))
     app.mainMenu!.addItem(menu("View", [("Edit Mode", #selector(Doc.toggleEdit(_:)), "e")]))
     app.run()
 }
