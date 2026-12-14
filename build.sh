@@ -16,6 +16,18 @@ for n in 16 32 128 256 512; do
   sips -z $((n*2)) $((n*2)) build/icon.png --out build/AppIcon.iconset/icon_${n}x${n}@2x.png >/dev/null
 done
 iconutil -c icns build/AppIcon.iconset -o "$B/Resources/AppIcon.icns"
+
+# Quick Look extension: Space in Finder previews .md files with the same render.js.
+Q="$B/PlugIns/MDQuickLook.appex/Contents"
+mkdir -p "$Q/MacOS" "$Q/Resources"
+for arch in arm64 x86_64; do
+  swiftc -O -target $arch-apple-macos14 -application-extension -parse-as-library -module-name MDQuickLook \
+    quicklook/PreviewProvider.swift -Xlinker -e -Xlinker _NSExtensionMain -o build/MDQuickLook-$arch
+done
+lipo -create build/MDQuickLook-arm64 build/MDQuickLook-x86_64 -output "$Q/MacOS/MDQuickLook"
+cp quicklook/Info.plist "$Q/" && cp -R vendor/ web/ "$Q/Resources/"
+[ -n "$VERSION" ] && plutil -replace CFBundleShortVersionString -string "${VERSION#v}" "$Q/Info.plist"
+codesign --force --sign - --entitlements quicklook/QuickLook.entitlements "$B/PlugIns/MDQuickLook.appex"
 codesign --force --sign - "build/MD Reader.app"
 
 mkdir -p build/dmg dist && cp -R "build/MD Reader.app" build/dmg/ && ln -s /Applications build/dmg/Applications
