@@ -79,7 +79,13 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler {
 final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     var docs: [Doc] = []
     var openedFile = false
-    lazy var marked = (try? String(contentsOf: Bundle.main.url(forResource: "marked.umd", withExtension: "js")!, encoding: .utf8)) ?? ""
+    lazy var marked = resource("marked.umd.js")
+    lazy var hljs = resource("highlight.min.js")
+    lazy var hljsCSS = resource("hljs-github.min.css") + "@media (prefers-color-scheme: dark) {" + resource("hljs-github-dark.min.css") + "}"
+
+    func resource(_ name: String) -> String {
+        (try? String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent(name), encoding: .utf8)) ?? ""
+    }
 
     func application(_ app: NSApplication, open urls: [URL]) {
         openedFile = true
@@ -159,8 +165,9 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         return """
         <!DOCTYPE html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-\(nonce)'; style-src 'unsafe-inline'; img-src * file: data:">
-        <style>\(css)</style></head><body><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
+        <style>\(hljsCSS)\(css)</style></head><body><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
         <script nonce="\(nonce)">\(marked)</script>
+        <script nonce="\(nonce)">\(hljs)</script>
         <script nonce="\(nonce)">
         const doc = document.getElementById('doc'), editor = document.getElementById('editor'), mirror = document.getElementById('mirror');
         function render(md) {
@@ -175,6 +182,8 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             const v = el.getAttribute(attr);
             if (!v.startsWith('#')) el.setAttribute(attr, new URL(v, \(baseJSON)).href);
           }
+          // Only blocks that name a language, like GitHub; guessing the language of the rest is often wrong.
+          for (const c of doc.querySelectorAll('pre code[class*="language-"]')) hljs.highlightElement(c);
           measure();
         }
         // map[i] = [y in editor, y in preview] where block i starts; scrolling interpolates between neighbours.
@@ -239,7 +248,7 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     code { font: 85% ui-monospace, Menlo, monospace; color: var(--code-fg); background: var(--code-bg);
            border: 1px solid var(--line); padding: .15em .4em; border-radius: 6px; }
     pre { background: var(--pre-bg); border: 1px solid var(--line); padding: 16px; border-radius: 6px; overflow: auto; }
-    pre code { color: inherit; background: none; border: 0; padding: 0; }
+    pre code, pre code.hljs { color: inherit; background: none; border: 0; padding: 0; }
     blockquote { margin: 0; padding: 0 1em; color: #888; border-left: .25em solid #8886; }
     table { border-collapse: collapse; } th, td { border: 1px solid #8886; padding: 6px 13px; }
     img { max-width: 100%; } hr { border: 0; border-top: 1px solid #8886; }

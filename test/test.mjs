@@ -39,6 +39,12 @@ for (const i of headings) {
   check(`block ${i} editor→preview`, Math.abs(editorToPreview) <= 2 || maxed, `off by ${editorToPreview.toFixed(1)}px`);
   check(`block ${i} preview→editor`, Math.abs(previewToEditor) <= 2 || maxed, `off by ${previewToEditor.toFixed(1)}px`);
 }
+const code = await page.evaluate(() => {
+  const kw = doc.querySelector('pre code.language-js .hljs-keyword');
+  const block = doc.querySelector('pre code.language-js');
+  return { kw: kw?.textContent, kwColor: kw && getComputedStyle(kw).color, baseColor: getComputedStyle(block).color };
+});
+check('js keywords are highlighted', code.kw === 'const' && code.kwColor !== code.baseColor, JSON.stringify(code));
 check('no page errors', errors.length === 0, errors.join('; '));
 await browser.close();
 process.exit(fail.length ? 1 : 0);
