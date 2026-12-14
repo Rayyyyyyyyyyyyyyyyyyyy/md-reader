@@ -10,11 +10,12 @@
 
 - **閱讀**：標題、表格、程式碼區塊、引用、任務清單、圖片都會正確排版，支援 GitHub 風格的 Markdown。
 - **深淺色**：跟隨系統外觀自動切換，inline code 有明顯的底色與字色。
+- **語法上色**：有標語言的程式碼區塊（例如 ```` ```swift ````）依語法上色，支援常用的約 40 種語言。
 - **編輯**：按 `⌘E` 切成左右分割，左邊改原始碼，右邊即時預覽，兩邊依段落同步捲動。
 - **不會弄丟變更**：有未存的變更時，視窗關閉鈕會出現圓點。關視窗或結束 app 前會詢問是否儲存。
 - **連結**：外部連結用預設瀏覽器開，`.md` 連結開新視窗，目錄連結跳到同頁標題。相對路徑的圖片會正常顯示。
 - **安全**：檔案裡夾帶的 script 不會執行。
-- **離線**：不需要網路，Markdown 由內建的 [marked](https://github.com/markedjs/marked) 轉換。
+- **離線**：不需要網路，Markdown 由內建的 [marked](https://github.com/markedjs/marked) 轉換，語法上色用內建的 [highlight.js](https://highlightjs.org)。
 
 ## 安裝
 
@@ -62,11 +63,23 @@
 |---|---|
 | `main.swift` | 整個 app：視窗、渲染、編輯、存檔、同步捲動 |
 | `Info.plist` | App 資訊與 `.md` 檔案類型註冊 |
-| `marked.umd.js` | Markdown 轉 HTML 的函式庫（marked 18.4.1） |
+| `vendor/` | 第三方函式庫：marked 18.4.1、highlight.js 11.12.0 與它的 GitHub 配色 |
 | `icon.swift` | 產生 App 圖示 |
 | `set-default.swift` | 建置時把 app 設為 `.md` 預設開啟程式 |
 | `build.sh` | 建置、打包 dmg、安裝 |
+| `.github/workflows/release.yml` | 推版本 tag 時自動建置並發布 Release |
 | `test/` | 同步捲動的無頭瀏覽器測試 |
+
+## 發布新版本
+
+推一個 `v` 開頭的 tag，GitHub Actions 就會在 macOS 上建置 dmg 並建立 Release：
+
+```sh
+git tag v1.1
+git push origin v1.1
+```
+
+版本號取自 tag，不必改 `Info.plist`。Release 說明會依 commit 自動產生。
 
 ## 測試
 
@@ -84,8 +97,8 @@ npm i playwright-core
 
 - 存檔會把 Windows 換行（CRLF）改成 LF。
 - 不會偵測檔案被其他程式修改。編輯期間若別的程式也改了同一個檔，存檔會蓋過它。
-- 沒有語法上色與 `⌘F` 搜尋。
+- 沒有 `⌘F` 搜尋。
 
 ## 授權
 
-內建的 marked 採 MIT 授權，版權聲明保留在 `marked.umd.js` 開頭。
+內建的 marked 採 MIT 授權，highlight.js 採 BSD-3-Clause 授權，版權聲明都保留在 `vendor/` 內各檔案開頭。

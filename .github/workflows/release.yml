@@ -1,0 +1,20 @@
+# Pushing a tag like v1.2 builds the dmg on macOS and publishes it as a GitHub Release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.sh
+        env:
+          VERSION: ${{ github.ref_name }}
+      - name: Publish
+        run: gh release create "$GITHUB_REF_NAME" dist/MD-Reader.dmg --title "MD Reader ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
