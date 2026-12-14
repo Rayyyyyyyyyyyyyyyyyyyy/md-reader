@@ -14,6 +14,7 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
     let window: NSWindow
     let web: WKWebView
     let find = NSSearchField()
+    var poll: Timer?
     let onClose: (Doc) -> Void
 
     init(url: URL, text: String, page: URL, nav: WKNavigationDelegate, onClose: @escaping (Doc) -> Void) {
@@ -52,6 +53,12 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
         find.delegate = self
         find.isHidden = true
         content.addSubview(find)
+
+        // Polls the path rather than watching the file: tools like Claude Code save by replacing the file,
+        // which a watch on the old file would never see.
+        poll = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadIfChanged() }
+        }
     }
 
     static func modDate(_ url: URL) -> Date? {
@@ -112,8 +119,6 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
         web.evaluateJavaScript("load(\(json(text)))", completionHandler: nil)
     }
 
-    func windowDidBecomeKey(_ n: Notification) { reloadIfChanged() }
-
     @objc func showFind(_ sender: Any?) {
         find.isHidden = false
         window.makeFirstResponder(find)
@@ -149,6 +154,7 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
 
     func windowWillClose(_ n: Notification) {
+        poll?.invalidate()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "edit")
         onClose(self)
     }

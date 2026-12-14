@@ -49,6 +49,7 @@ doc.addEventListener('scroll', onScroll);
 doc.addEventListener('load', measure, true);
 addEventListener('resize', measure);
 function toggleEdit() { if (document.body.classList.toggle('editing')) { measure(); editor.focus(); } }
-function load(md) { editor.value = md; render(md); }
+// Keeps the reader's place when the file is reloaded; the page's own scroll survives the re-render.
+function load(md) { const top = editor.scrollTop; editor.value = md; editor.scrollTop = top; render(md); }
 load(MD);
 editor.addEventListener('input', () => { render(editor.value); webkit.messageHandlers.edit.postMessage(editor.value); });
