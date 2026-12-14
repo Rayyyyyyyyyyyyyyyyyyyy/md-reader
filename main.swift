@@ -38,6 +38,7 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
         window.representedURL = url
         window.isReleasedWhenClosed = false
         window.delegate = self
+        window.tabbingMode = .preferred  // documents open as tabs of the front window
 
         let content = NSView()
         window.contentView = content
@@ -270,9 +271,7 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSMen
         try? html(md, base: url.deletingLastPathComponent()).write(to: page, atomically: true, encoding: .utf8)
 
         let doc = Doc(url: url, text: md, page: page, nav: self) { [weak self] d in self?.docs.removeAll { $0 === d } }
-        if let last = docs.last?.window {
-            doc.window.setFrameTopLeftPoint(last.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
-        } else { doc.window.center() }
+        if docs.isEmpty { doc.window.center() }
         doc.window.makeKeyAndOrderFront(nil)
         docs.append(doc)
         NSApp.activate()
@@ -343,5 +342,9 @@ MainActor.assumeIsolated {
                                         ("Find Previous", #selector(Doc.findPrevious(_:)), "G")]))
     app.mainMenu!.addItem(menu("View", [("Edit Mode", #selector(Doc.toggleEdit(_:)), "e"),
                                         ("Outline", #selector(Reader.toggleOutline(_:)), "O")]))
+    let windowMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+                                     ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
+    app.windowsMenu = windowMenu.submenu  // AppKit adds the tab and window list items here
+    app.mainMenu!.addItem(windowMenu)
     app.run()
 }
