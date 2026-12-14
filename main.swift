@@ -161,7 +161,7 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
 }
 
 @MainActor
-final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSMenuItemValidation {
     var docs: [Doc] = []
     var openedFile = false
     func application(_ app: NSApplication, open urls: [URL]) {
@@ -208,6 +208,18 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         docs.allSatisfy { $0.confirmClose() } ? .terminateNow : .terminateCancel
     }
 
+    /// The outline is an app-wide preference: toggling it updates every window and new ones.
+    @objc func toggleOutline(_ sender: Any?) {
+        let on = !UserDefaults.standard.bool(forKey: "outline")
+        UserDefaults.standard.set(on, forKey: "outline")
+        for doc in docs { doc.web.evaluateJavaScript("setOutline(\(on))", completionHandler: nil) }
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleOutline(_:)) { item.state = UserDefaults.standard.bool(forKey: "outline") ? .on : .off }
+        return true
+    }
+
     @objc func openDocument(_ sender: Any?) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.init("net.daringfireball.markdown")!, .plainText]
@@ -243,6 +255,7 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     func html(_ md: String, base: URL) -> String {
         let res = Bundle.main.resourceURL!.absoluteString
         let resOrigin = "file:"
+        let bodyClass = UserDefaults.standard.bool(forKey: "outline") ? "outline" : ""
         let nonce = UUID().uuidString
         // The CSP nonce keeps scripts inside the markdown from running, and so away from the "edit" message handler.
         return """
@@ -252,7 +265,7 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         <link rel="stylesheet" href="\(res)hljs-github-dark.min.css" media="screen and (prefers-color-scheme: dark)">
         <link rel="stylesheet" href="\(res)katex.min.css">
         <link rel="stylesheet" href="\(res)style.css">
-        </head><body><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
+        </head><body class="\(bodyClass)"><nav id="toc"></nav><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
         <script nonce="\(nonce)">const MD = \(json(md)), BASE = \(json(base.absoluteString)), RES = \(json(res)), NONCE = "\(nonce)";</script>
         <script nonce="\(nonce)" src="\(res)marked.umd.js"></script>
         <script nonce="\(nonce)" src="\(res)highlight.min.js"></script>
@@ -299,6 +312,7 @@ MainActor.assumeIsolated {
                                         ("Find…", #selector(Doc.showFind(_:)), "f"),
                                         ("Find Next", #selector(Doc.findNext(_:)), "g"),
                                         ("Find Previous", #selector(Doc.findPrevious(_:)), "G")]))
-    app.mainMenu!.addItem(menu("View", [("Edit Mode", #selector(Doc.toggleEdit(_:)), "e")]))
+    app.mainMenu!.addItem(menu("View", [("Edit Mode", #selector(Doc.toggleEdit(_:)), "e"),
+                                        ("Outline", #selector(Reader.toggleOutline(_:)), "O")]))
     app.run()
 }

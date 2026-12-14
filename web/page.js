@@ -1,5 +1,5 @@
 // The app page: renders MD into #doc, edit mode with scroll sync. MD, BASE, RES and NONCE come from the page.
-const doc = document.getElementById('doc'), editor = document.getElementById('editor'), mirror = document.getElementById('mirror');
+const doc = document.getElementById('doc'), editor = document.getElementById('editor'), mirror = document.getElementById('mirror'), toc = document.getElementById('toc');
 function render(md) {
   // One <div> per top-level block in the preview and one <span> per block in the mirror, so the scroll sync can pair them.
   const tokens = marked.lexer(md);
@@ -17,8 +17,24 @@ function render(md) {
     if (!v.startsWith('#')) el.setAttribute(attr, new URL(v, BASE).href);
   }
   drawDiagrams();
+  buildOutline();
   measure();
 }
+
+// Outline: one link per h1-h3; the heading the reader is in gets marked.
+function buildOutline() {
+  toc.replaceChildren(...[...doc.querySelectorAll('h1,h2,h3')].map(h =>
+    Object.assign(document.createElement('a'), { href: '#' + h.id, textContent: h.textContent, className: 'toc-' + h.localName })));
+  markCurrent();
+}
+function markCurrent() {
+  let current;
+  for (const h of doc.querySelectorAll('h1,h2,h3')) { if (h.getBoundingClientRect().top > 80) break; current = h; }
+  for (const a of toc.children) a.classList.toggle('current', !!current && a.getAttribute('href') === '#' + current.id);
+}
+addEventListener('scroll', markCurrent);
+doc.addEventListener('scroll', markCurrent);
+function setOutline(on) { document.body.classList.toggle('outline', on); measure(); }
 
 // mermaid is large, so it loads only once a document has a diagram.
 let mermaidReady;

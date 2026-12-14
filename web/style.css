@@ -31,3 +31,16 @@ body.editing #doc { flex: 1 1 0; min-width: 0; max-width: none; overflow: auto; 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 pre.mermaid { background: none; border: 0; text-align: center; }
 .katex-display { overflow-x: auto; overflow-y: hidden; }
+
+/* Outline sidebar */
+#toc { display: none; }
+body.outline { padding-left: 220px; }
+body.outline #toc { display: block; position: fixed; top: 0; left: 0; bottom: 0; width: 220px; overflow: auto; box-sizing: border-box;
+  padding: 24px 10px; border-right: 1px solid var(--line); background: var(--pre-bg); font-size: 13px; line-height: 1.4; }
+#toc a { display: block; padding: 4px 8px; border-radius: 5px; color: inherit; text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#toc a:hover { background: var(--code-bg); }
+#toc a.current { color: var(--link); font-weight: 600; }
+#toc .toc-h2 { padding-left: 20px; }
+#toc .toc-h3 { padding-left: 32px; font-size: 12px; }
+@media print { #toc { display: none !important; } body.outline { padding-left: 0; } }

@@ -45,6 +45,22 @@ const code = await page.evaluate(() => {
   return { kw: kw?.textContent, kwColor: kw && getComputedStyle(kw).color, baseColor: getComputedStyle(block).color };
 });
 check('js keywords are highlighted', code.kw === 'const' && code.kwColor !== code.baseColor, JSON.stringify(code));
+// Outline: one link per h1-h3; following a link brings its heading to the top and marks it.
+await page.evaluate(() => { toggleEdit(); setOutline(true); window.scrollTo(0, 0); });
+const outline = await page.evaluate(async () => {
+  const links = [...toc.children], headings = doc.querySelectorAll('h1,h2,h3');
+  const target = links[5];
+  target.click();
+  await new Promise(r => setTimeout(r, 200));
+  const h = document.getElementById(target.getAttribute('href').slice(1));
+  return { links: links.length, headings: headings.length, top: h.getBoundingClientRect().top, current: toc.querySelector('.current')?.textContent, text: h.textContent,
+           sidebar: getComputedStyle(toc).display, docLeft: doc.getBoundingClientRect().left };
+});
+check('outline lists every h1-h3', outline.links === outline.headings, `${outline.links}/${outline.headings}`);
+check('outline link scrolls to its heading', Math.abs(outline.top) < 40, `top ${outline.top}`);
+check('outline marks the current heading', outline.current === outline.text, `${outline.current} vs ${outline.text}`);
+check('sidebar shown and page shifted right', outline.sidebar === 'block' && outline.docLeft >= 220, `${outline.sidebar}, left ${outline.docLeft}`);
+
 // Math, footnotes and diagrams render on their own page.
 const features = await browser.newPage({ viewport: { width: 1100, height: 700 } });
 features.on('pageerror', e => errors.push(e.message));
