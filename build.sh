@@ -7,7 +7,7 @@ B="build/MD Reader.app/Contents"
 rm -rf build && mkdir -p "$B/MacOS" "$B/Resources"
 for arch in arm64 x86_64; do swiftc -O -target $arch-apple-macos14 main.swift -o build/MDReader-$arch; done
 lipo -create build/MDReader-arm64 build/MDReader-x86_64 -output "$B/MacOS/MDReader"
-cp Info.plist "$B/" && cp vendor/* "$B/Resources/"
+cp Info.plist "$B/" && cp -R vendor/ web/ "$B/Resources/"
 # VERSION=1.2 (or v1.2) stamps the bundle; CI passes the git tag.
 [ -n "$VERSION" ] && plutil -replace CFBundleShortVersionString -string "${VERSION#v}" "$B/Info.plist"
 mkdir -p build/AppIcon.iconset && swift icon.swift build/icon.png

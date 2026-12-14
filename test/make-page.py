@@ -1,14 +1,19 @@
-# Rebuilds the exact page Reader.html() produces, so the headless test runs the shipped JS and CSS.
-import json, re, sys
+# Rebuilds the page Reader.html() produces, with its Resources served from http://127.0.0.1:8765/test/res/.
+# Usage: make-page.py main.swift doc.md out.html
+import json, sys
 src = open(sys.argv[1]).read()
 tpl = src[src.index('return """', src.index('func html(')) + len('return """'):]
-tpl = tpl[:tpl.index('"""')]
-css = src[src.index('let css = """') + len('let css = """'):]
-css = css[:css.index('"""')].replace('\\\\', '\\')
-vendor = lambda name: open(sys.argv[2] + '/' + name).read()
-md = open(sys.argv[3]).read()
-hljs_css = vendor('hljs-github.min.css') + '@media (prefers-color-scheme: dark) {' + vendor('hljs-github-dark.min.css') + '}'
-subs = {'css': css, 'marked': vendor('marked.umd.js'), 'hljs': vendor('highlight.min.js'), 'hljsCSS': hljs_css, 'mdJSON': json.dumps(md).replace('/', '\\/'), 'baseJSON': '"file:///tmp/"', 'nonce': 'n0'}
-parts = re.split(r'\\\((\w+)\)', tpl)  # odd items are interpolation names
-out = ''.join(subs[x] if i % 2 else x.replace('\\\\', '\\') for i, x in enumerate(parts))
-open(sys.argv[4], 'w').write(out)
+tpl = tpl[:tpl.index('        """')]
+md = open(sys.argv[2]).read()
+res = 'http://127.0.0.1:8765/test/res/'
+js = lambda v: json.dumps(v).replace('/', '\\/')
+values = {'nonce': 'n0', 'res': res, 'resOrigin': 'http://127.0.0.1:8765',
+          'json(md)': js(md), 'json(base.absoluteString)': js('file:///tmp/'), 'json(res)': js(res)}
+out, i = [], 0
+while (j := tpl.find('\\(', i)) >= 0:  # Swift interpolation \( ... ) with balanced parentheses
+    out.append(tpl[i:j]); depth, k = 1, j + 2
+    while depth:
+        depth += {'(': 1, ')': -1}.get(tpl[k], 0); k += 1
+    out.append(values[tpl[j + 2:k - 1]]); i = k
+out.append(tpl[i:])
+open(sys.argv[3], 'w').write(''.join(out))

@@ -2,6 +2,9 @@ import Cocoa
 import WebKit
 import UniformTypeIdentifiers
 
+/// A JavaScript string literal. JSONEncoder escapes "/", so "</script>" in the text cannot close a script tag.
+func json(_ s: String) -> String { String(data: try! JSONEncoder().encode(s), encoding: .utf8)! }
+
 @MainActor
 final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFieldDelegate {
     let url: URL
@@ -106,8 +109,7 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
         modified = Doc.modDate(url)
         crlf = raw.contains("\r\n")
         text = raw.replacingOccurrences(of: "\r\n", with: "\n")
-        let json = String(data: try! JSONEncoder().encode(text), encoding: .utf8)!
-        web.evaluateJavaScript("load(\(json))", completionHandler: nil)
+        web.evaluateJavaScript("load(\(json(text)))", completionHandler: nil)
     }
 
     func windowDidBecomeKey(_ n: Notification) { reloadIfChanged() }
@@ -156,14 +158,6 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
 final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     var docs: [Doc] = []
     var openedFile = false
-    lazy var marked = resource("marked.umd.js")
-    lazy var hljs = resource("highlight.min.js")
-    lazy var hljsCSS = resource("hljs-github.min.css") + "@media (prefers-color-scheme: dark) {" + resource("hljs-github-dark.min.css") + "}"
-
-    func resource(_ name: String) -> String {
-        (try? String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent(name), encoding: .utf8)) ?? ""
-    }
-
     func application(_ app: NSApplication, open urls: [URL]) {
         openedFile = true
         urls.forEach(show)
@@ -239,75 +233,25 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         NSApp.activate()
     }
 
+    /// The page only carries this document's data; scripts and styles load from the app's Resources (web/ and vendor/).
     func html(_ md: String, base: URL) -> String {
-        // JSONEncoder escapes "/" so "</script>" inside the markdown cannot close our script tag.
-        let mdJSON = String(data: try! JSONEncoder().encode(md), encoding: .utf8)!
-        let baseJSON = String(data: try! JSONEncoder().encode(base.absoluteString), encoding: .utf8)!
+        let res = Bundle.main.resourceURL!.absoluteString
+        let resOrigin = "file:"
         let nonce = UUID().uuidString
-        // The CSP nonce also keeps scripts inside the markdown away from the "edit" message handler.
+        // The CSP nonce keeps scripts inside the markdown from running, and so away from the "edit" message handler.
         return """
         <!DOCTYPE html><html><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-\(nonce)'; style-src 'unsafe-inline'; img-src * file: data:">
-        <style>\(hljsCSS)\(css)</style></head><body><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
-        <script nonce="\(nonce)">\(marked)</script>
-        <script nonce="\(nonce)">\(hljs)</script>
-        <script nonce="\(nonce)">
-        const doc = document.getElementById('doc'), editor = document.getElementById('editor'), mirror = document.getElementById('mirror');
-        function render(md) {
-          // One <div> per top-level block in the preview and one <span> per block in the mirror, so the scroll sync can pair them.
-          const tokens = marked.lexer(md);
-          doc.innerHTML = tokens.map(t => { const one = [t]; one.links = tokens.links; return '<div>' + marked.parser(one) + '</div>'; }).join('');
-          mirror.replaceChildren(...tokens.map(t => { const s = document.createElement('span'); s.textContent = t.raw; return s; }));
-          for (const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6'))
-            h.id = h.textContent.trim().toLowerCase().replace(/[^\\p{L}\\p{N}\\s-]/gu, '').replace(/\\s/g, '-');
-          for (const el of doc.querySelectorAll('img[src], a[href]')) {
-            const attr = el.tagName === 'IMG' ? 'src' : 'href';
-            const v = el.getAttribute(attr);
-            if (!v.startsWith('#')) el.setAttribute(attr, new URL(v, \(baseJSON)).href);
-          }
-          // Only blocks that name a language, like GitHub; guessing the language of the rest is often wrong.
-          for (const c of doc.querySelectorAll('pre code[class*="language-"]')) hljs.highlightElement(c);
-          measure();
-        }
-        // map[i] = [y in editor, y in preview] where block i starts; scrolling interpolates between neighbours.
-        let map = [];
-        function measure() {
-          if (!document.body.classList.contains('editing')) return;
-          mirror.style.width = editor.clientWidth + 'px';
-          const spans = mirror.children, blocks = doc.children;
-          map = [[0, 0]];
-          // Blank-line tokens can start on the previous block's line; keep only points that move down in both panes.
-          for (let i = 0; i < blocks.length; i++) {
-            const e = spans[i].offsetTop, p = blocks[i].offsetTop, last = map[map.length - 1];
-            if (e > last[0] && p >= last[1]) map.push([e, p]);
-          }
-          map.push([editor.scrollHeight, doc.scrollHeight]);
-        }
-        function sync(from, to, a, b) {
-          const y = from.scrollTop;
-          let i = 0;
-          while (i < map.length - 2 && map[i + 1][a] <= y) i++;
-          const [s0, s1, t0, t1] = [map[i][a], map[i + 1][a], map[i][b], map[i + 1][b]];
-          to.scrollTop = t0 + (s1 > s0 ? (y - s0) / (s1 - s0) : 0) * (t1 - t0);
-        }
-        // The side the user scrolls drives; the other side's own scroll events are ignored until it settles.
-        let driver = null, settle;
-        function onScroll(e) {
-          if (driver && driver !== e.target) return;
-          driver = e.target;
-          clearTimeout(settle);
-          settle = setTimeout(() => driver = null, 120);
-          if (e.target === editor) sync(editor, doc, 0, 1); else sync(doc, editor, 1, 0);
-        }
-        editor.addEventListener('scroll', onScroll);
-        doc.addEventListener('scroll', onScroll);
-        doc.addEventListener('load', measure, true);
-        addEventListener('resize', measure);
-        function toggleEdit() { if (document.body.classList.toggle('editing')) { measure(); editor.focus(); } }
-        function load(md) { editor.value = md; render(md); }
-        load(\(mdJSON));
-        editor.addEventListener('input', () => { render(editor.value); webkit.messageHandlers.edit.postMessage(editor.value); });
-        </script></body></html>
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-\(nonce)'; style-src 'unsafe-inline' \(resOrigin); font-src \(resOrigin); img-src * file: data:">
+        <link rel="stylesheet" href="\(res)hljs-github.min.css" media="print, (prefers-color-scheme: light)">
+        <link rel="stylesheet" href="\(res)hljs-github-dark.min.css" media="screen and (prefers-color-scheme: dark)">
+        <link rel="stylesheet" href="\(res)style.css">
+        </head><body><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
+        <script nonce="\(nonce)">const MD = \(json(md)), BASE = \(json(base.absoluteString)), RES = \(json(res)), NONCE = "\(nonce)";</script>
+        <script nonce="\(nonce)" src="\(res)marked.umd.js"></script>
+        <script nonce="\(nonce)" src="\(res)highlight.min.js"></script>
+        <script nonce="\(nonce)" src="\(res)render.js"></script>
+        <script nonce="\(nonce)" src="\(res)page.js"></script>
+        </body></html>
         """
     }
 
@@ -318,31 +262,6 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         if url.isFileURL && ["md", "markdown"].contains(url.pathExtension.lowercased()) { show(url) }
         else { NSWorkspace.shared.open(url) }
     }
-
-    let css = """
-    :root { color-scheme: light dark; }
-    body { margin: 0; font: 16px/1.6 -apple-system, "PingFang TC", sans-serif; }
-    #doc { max-width: 820px; margin: 0 auto; padding: 32px 40px 80px; }
-    h1, h2 { border-bottom: 1px solid #8884; padding-bottom: .3em; }
-    a { color: #0969da; } @media (prefers-color-scheme: dark) { a { color: #4493f8; } }
-    :root { --code-fg: #b3261e; --code-bg: #eaeef2; --pre-bg: #f2f4f7; --line: #d0d7de; }
-    @media (prefers-color-scheme: dark) { :root { --code-fg: #ffa657; --code-bg: #343a46; --pre-bg: #262a31; --line: #454c58; } }
-    code { font: 85% ui-monospace, Menlo, monospace; color: var(--code-fg); background: var(--code-bg);
-           border: 1px solid var(--line); padding: .15em .4em; border-radius: 6px; }
-    pre { background: var(--pre-bg); border: 1px solid var(--line); padding: 16px; border-radius: 6px; overflow: auto; }
-    pre code, pre code.hljs { color: inherit; background: none; border: 0; padding: 0; }
-    blockquote { margin: 0; padding: 0 1em; color: #888; border-left: .25em solid #8886; }
-    table { border-collapse: collapse; } th, td { border: 1px solid #8886; padding: 6px 13px; }
-    img { max-width: 100%; } hr { border: 0; border-top: 1px solid #8886; }
-    #doc { position: relative; }
-    #editor, #mirror { display: none; box-sizing: border-box; padding: 24px; margin: 0; border: 0;
-      font: 14px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: break-word; }
-    body.editing { display: flex; height: 100vh; overflow: hidden; }
-    body.editing #editor { display: block; flex: 1 1 0; min-width: 0; resize: none; outline: none;
-      border-right: 1px solid var(--line); background: var(--pre-bg); color: inherit; }
-    body.editing #mirror { display: block; position: absolute; top: 0; left: 0; visibility: hidden; }
-    body.editing #doc { flex: 1 1 0; min-width: 0; max-width: none; overflow: auto; }
-    """
 }
 
 func menu(_ title: String, _ items: [(String, Selector, String)]) -> NSMenuItem {

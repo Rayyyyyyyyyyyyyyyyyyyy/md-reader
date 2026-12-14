@@ -4,7 +4,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-await page.goto('http://127.0.0.1:8765/page.html');
+await page.goto('http://127.0.0.1:8765/test/page.html');
 await page.evaluate(() => toggleEdit());
 await page.waitForTimeout(200);
 const fail = [];
