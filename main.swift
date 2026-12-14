@@ -250,11 +250,15 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-\(nonce)'; style-src 'unsafe-inline' \(resOrigin); font-src \(resOrigin); img-src * file: data:">
         <link rel="stylesheet" href="\(res)hljs-github.min.css" media="print, (prefers-color-scheme: light)">
         <link rel="stylesheet" href="\(res)hljs-github-dark.min.css" media="screen and (prefers-color-scheme: dark)">
+        <link rel="stylesheet" href="\(res)katex.min.css">
         <link rel="stylesheet" href="\(res)style.css">
         </head><body><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
         <script nonce="\(nonce)">const MD = \(json(md)), BASE = \(json(base.absoluteString)), RES = \(json(res)), NONCE = "\(nonce)";</script>
         <script nonce="\(nonce)" src="\(res)marked.umd.js"></script>
         <script nonce="\(nonce)" src="\(res)highlight.min.js"></script>
+        <script nonce="\(nonce)" src="\(res)katex.min.js"></script>
+        <script nonce="\(nonce)" src="\(res)marked-katex.umd.js"></script>
+        <script nonce="\(nonce)" src="\(res)marked-footnote.umd.js"></script>
         <script nonce="\(nonce)" src="\(res)render.js"></script>
         <script nonce="\(nonce)" src="\(res)page.js"></script>
         </body></html>

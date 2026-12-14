@@ -25,3 +25,9 @@ body.editing #editor { display: block; flex: 1 1 0; min-width: 0; resize: none; 
 body.editing #mirror { display: block; position: absolute; top: 0; left: 0; visibility: hidden; }
 body.editing #doc { flex: 1 1 0; min-width: 0; max-width: none; overflow: auto; }
 @media print { #editor, #mirror { display: none !important; } body.editing { display: block; height: auto; overflow: visible; } }
+
+/* Footnotes, diagrams and math */
+.footnotes { margin-top: 2em; border-top: 1px solid var(--line); font-size: .9em; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+pre.mermaid { background: none; border: 0; text-align: center; }
+.katex-display { overflow-x: auto; overflow-y: hidden; }

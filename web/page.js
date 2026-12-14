@@ -3,8 +3,12 @@ const doc = document.getElementById('doc'), editor = document.getElementById('ed
 function render(md) {
   // One <div> per top-level block in the preview and one <span> per block in the mirror, so the scroll sync can pair them.
   const tokens = marked.lexer(md);
+  // marked.parse would run the extensions' walkTokens; parsing block by block has to run it here
+  // (the footnote extension uses it to move its list to the end and reset between documents).
+  if (marked.defaults.walkTokens) marked.walkTokens(tokens, marked.defaults.walkTokens);
   doc.innerHTML = tokens.map(t => { const one = [t]; one.links = tokens.links; return '<div>' + marked.parser(one) + '</div>'; }).join('');
-  mirror.replaceChildren(...tokens.map(t => { const s = document.createElement('span'); s.textContent = t.raw; return s; }));
+  // The footnote list is generated, not source text, so it takes no room in the mirror.
+  mirror.replaceChildren(...tokens.map(t => { const s = document.createElement('span'); s.textContent = t.type === 'footnotes' ? '' : t.raw; return s; }));
   for (const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6'))
     h.id = h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
   for (const el of doc.querySelectorAll('img[src], a[href]')) {
@@ -12,7 +16,26 @@ function render(md) {
     const v = el.getAttribute(attr);
     if (!v.startsWith('#')) el.setAttribute(attr, new URL(v, BASE).href);
   }
+  drawDiagrams();
   measure();
+}
+
+// mermaid is large, so it loads only once a document has a diagram.
+let mermaidReady;
+function drawDiagrams() {
+  const nodes = doc.querySelectorAll('pre.mermaid');
+  if (!nodes.length) return;
+  mermaidReady ??= new Promise((resolve, reject) => {
+    const script = Object.assign(document.createElement('script'), { src: RES + 'mermaid.min.js', nonce: NONCE });
+    script.onload = () => {
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default' });
+      resolve();
+    };
+    script.onerror = reject;
+    document.head.append(script);
+  });
+  mermaidReady.then(() => mermaid.run({ nodes, suppressErrors: true })).then(measure);
 }
 // map[i] = [y in editor, y in preview] where block i starts; scrolling interpolates between neighbours.
 let map = [];

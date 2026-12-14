@@ -45,6 +45,30 @@ const code = await page.evaluate(() => {
   return { kw: kw?.textContent, kwColor: kw && getComputedStyle(kw).color, baseColor: getComputedStyle(block).color };
 });
 check('js keywords are highlighted', code.kw === 'const' && code.kwColor !== code.baseColor, JSON.stringify(code));
+// Math, footnotes and diagrams render on their own page.
+const features = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+features.on('pageerror', e => errors.push(e.message));
+await features.goto('http://127.0.0.1:8765/test/features.html');
+await features.waitForSelector('pre.mermaid svg', { timeout: 10000 }).catch(() => {});
+const f = await features.evaluate(() => ({
+  inlineMath: !!doc.querySelector('p .katex'),
+  blockMath: !!doc.querySelector('.katex-display'),
+  mathFont: getComputedStyle(doc.querySelector('.katex')).fontFamily,
+  footnoteRef: !!doc.querySelector('sup a[href^="#footnote"]'),
+  footnoteList: doc.querySelector('.footnotes li')?.textContent.trim(),
+  diagram: !!doc.querySelector('pre.mermaid svg'),
+  diagramText: doc.querySelector('pre.mermaid svg')?.textContent.includes('判斷'),
+}));
+check('inline math next to Chinese text', f.inlineMath);
+check('display math', f.blockMath);
+check('KaTeX fonts are used', f.mathFont.includes('KaTeX'), f.mathFont);
+check('footnote reference and list', f.footnoteRef && f.footnoteList?.startsWith('這是註腳的內容'), f.footnoteList);
+check('mermaid diagram drawn', f.diagram && f.diagramText);
+// Editing re-renders the page; the footnote list must survive it.
+const afterEdit = await features.evaluate(() => { window.webkit = { messageHandlers: { edit: { postMessage() {} } } }; editor.value += '\n多一行'; editor.dispatchEvent(new Event('input')); return doc.querySelector('.footnotes li')?.textContent.trim(); }).catch(e => 'error: ' + e.message);
+check('footnotes survive a re-render', afterEdit?.startsWith('這是註腳的內容'), afterEdit);
+const fontsOk = await features.evaluate(() => document.fonts.check('16px KaTeX_Main'));
+check('KaTeX font file loaded', fontsOk);
 check('no page errors', errors.length === 0, errors.join('; '));
 await browser.close();
 process.exit(fail.length ? 1 : 0);
