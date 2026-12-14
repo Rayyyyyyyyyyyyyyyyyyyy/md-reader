@@ -7,7 +7,7 @@ tpl = tpl[:tpl.index('        """')]
 md = open(sys.argv[2]).read()
 res = 'http://127.0.0.1:8765/test/res/'
 js = lambda v: json.dumps(v).replace('/', '\\/')
-values = {'nonce': 'n0', 'bodyClass': '', 'res': res, 'resOrigin': 'http://127.0.0.1:8765',
+values = {'nonce': 'n0', 'bodyClass': '', 'theme': '', 'customCSS': res + 'custom.css', 'res': res, 'resOrigin': 'http://127.0.0.1:8765',
           'json(md)': js(md), 'json(base.absoluteString)': js('file:///tmp/'), 'json(res)': js(res)}
 out, i = [], 0
 while (j := tpl.find('\\(', i)) >= 0:  # Swift interpolation \( ... ) with balanced parentheses

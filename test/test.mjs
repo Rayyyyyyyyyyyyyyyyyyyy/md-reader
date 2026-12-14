@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { writeFileSync } from 'node:fs';
 // Playwright finds its own browser; set CHROMIUM_PATH to use another build.
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
@@ -60,6 +61,23 @@ check('outline lists every h1-h3', outline.links === outline.headings, `${outlin
 check('outline link scrolls to its heading', Math.abs(outline.top) < 40, `top ${outline.top}`);
 check('outline marks the current heading', outline.current === outline.text, `${outline.current} vs ${outline.text}`);
 check('sidebar shown and page shifted right', outline.sidebar === 'block' && outline.docLeft >= 220, `${outline.sidebar}, left ${outline.docLeft}`);
+
+// Themes switch through data-theme; custom.css is re-read on reloadCustomCSS().
+const look = await page.evaluate(() => {
+  document.body.dataset.theme = 'sepia';
+  const sepia = getComputedStyle(document.body).backgroundColor;
+  document.body.dataset.theme = 'serif';
+  const serif = getComputedStyle(document.body).fontFamily;
+  document.body.dataset.theme = '';
+  return { sepia, serif };
+});
+check('sepia theme colours the page', look.sepia === 'rgb(244, 236, 216)', look.sepia);
+check('serif theme switches the font', look.serif.includes('Songti TC'), look.serif);
+writeFileSync(new URL('./res/custom.css', import.meta.url), 'h1 { color: rgb(1, 2, 3); }');
+await page.evaluate(() => reloadCustomCSS());
+await page.waitForTimeout(300);
+const custom = await page.evaluate(() => getComputedStyle(doc.querySelector('h1')).color);
+check('custom.css applies after reload', custom === 'rgb(1, 2, 3)', custom);
 
 // Math, footnotes and diagrams render on their own page.
 const features = await browser.newPage({ viewport: { width: 1100, height: 700 } });

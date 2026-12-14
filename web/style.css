@@ -49,3 +49,14 @@ body.outline #toc { display: block; position: fixed; top: 0; left: 0; bottom: 0;
 #toc .toc-h2 { padding-left: 20px; }
 #toc .toc-h3 { padding-left: 32px; font-size: 12px; }
 @media print { #toc { display: none !important; } body.outline { padding-left: 0; } }
+
+/* Themes (View > Theme). Screen only, so print keeps the default light look. */
+@media screen {
+  body[data-theme=serif] { font: 18px/1.85 "Songti TC", "Noto Serif TC", Georgia, serif; }
+  body[data-theme=serif] #doc { max-width: 700px; }
+  body[data-theme=serif] h1, body[data-theme=serif] h2 { border-bottom: 0; }
+  body[data-theme=sepia] { background: #f4ecd8; color: #433422; --pre-bg: #ebe1c9; --code-bg: #e4d7b5; --line: #d2c19b; --code-fg: #9a3412; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  body[data-theme=sepia] { background: #2a241c; color: #e3d7c1; --pre-bg: #332c22; --code-bg: #3d3528; --line: #54493a; --code-fg: #f0a868; }
+}

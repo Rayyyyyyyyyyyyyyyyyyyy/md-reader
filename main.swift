@@ -243,8 +243,44 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSMen
         for doc in docs { doc.web.evaluateJavaScript("setOutline(\(on))", completionHandler: nil) }
     }
 
+    /// Themes are CSS in web/style.css keyed by data-theme; "" is the default GitHub look.
+    static let themes = [("GitHub", ""), ("書本", "serif"), ("護眼", "sepia")]
+
+    @objc func chooseTheme(_ sender: NSMenuItem) {
+        let theme = sender.representedObject as! String
+        UserDefaults.standard.set(theme, forKey: "theme")
+        for doc in docs { doc.web.evaluateJavaScript("document.body.dataset.theme = \(json(theme))", completionHandler: nil) }
+    }
+
+    static let customCSS = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("MD Reader/custom.css")
+
+    /// Creates the user's stylesheet on first use and shows it in Finder, to edit with any editor.
+    @objc func editCustomCSS(_ sender: Any?) {
+        let file = Reader.customCSS
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? """
+            /* MD Reader 自訂樣式：存檔後切回 MD Reader 即套用到所有視窗。例如：
+            #doc { max-width: 960px; }
+            h1 { color: #c2410c; }
+            */
+
+            """.write(to: file, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+    }
+
+    /// Picks up edits to custom.css when the user comes back from their editor.
+    func applicationDidBecomeActive(_ n: Notification) {
+        for doc in docs { doc.web.evaluateJavaScript("reloadCustomCSS()", completionHandler: nil) }
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleOutline(_:)) { item.state = UserDefaults.standard.bool(forKey: "outline") ? .on : .off }
+        if item.action == #selector(chooseTheme(_:)) {
+            item.state = item.representedObject as? String == (UserDefaults.standard.string(forKey: "theme") ?? "") ? .on : .off
+        }
         return true
     }
 
@@ -282,6 +318,8 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSMen
         let res = Bundle.main.resourceURL!.absoluteString
         let resOrigin = "file:"
         let bodyClass = UserDefaults.standard.bool(forKey: "outline") ? "outline" : ""
+        let theme = UserDefaults.standard.string(forKey: "theme") ?? ""
+        let customCSS = Reader.customCSS.absoluteString
         let nonce = UUID().uuidString
         // The CSP nonce keeps scripts inside the markdown from running, and so away from the "edit" message handler.
         return """
@@ -291,7 +329,8 @@ final class Reader: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSMen
         <link rel="stylesheet" href="\(res)hljs-github-dark.min.css" media="screen and (prefers-color-scheme: dark)">
         <link rel="stylesheet" href="\(res)katex.min.css">
         <link rel="stylesheet" href="\(res)style.css">
-        </head><body class="\(bodyClass)"><nav id="toc"></nav><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
+        <link id="custom-css" rel="stylesheet" href="\(customCSS)">
+        </head><body class="\(bodyClass)" data-theme="\(theme)"><nav id="toc"></nav><textarea id="editor" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div><article id="doc"></article>
         <script nonce="\(nonce)">const MD = \(json(md)), BASE = \(json(base.absoluteString)), RES = \(json(res)), NONCE = "\(nonce)";</script>
         <script nonce="\(nonce)" src="\(res)marked.umd.js"></script>
         <script nonce="\(nonce)" src="\(res)highlight.min.js"></script>
@@ -342,6 +381,13 @@ MainActor.assumeIsolated {
                                         ("Find Previous", #selector(Doc.findPrevious(_:)), "G")]))
     app.mainMenu!.addItem(menu("View", [("Edit Mode", #selector(Doc.toggleEdit(_:)), "e"),
                                         ("Outline", #selector(Reader.toggleOutline(_:)), "O")]))
+    let view = app.mainMenu!.items.last!.submenu!
+    let themeItem = view.addItem(withTitle: "Theme", action: nil, keyEquivalent: "")
+    themeItem.submenu = NSMenu(title: "Theme")
+    for (title, theme) in Reader.themes {
+        themeItem.submenu!.addItem(withTitle: title, action: #selector(Reader.chooseTheme(_:)), keyEquivalent: "").representedObject = theme
+    }
+    view.addItem(withTitle: "Custom CSS…", action: #selector(Reader.editCustomCSS(_:)), keyEquivalent: "")
     let windowMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                                      ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
     app.windowsMenu = windowMenu.submenu  // AppKit adds the tab and window list items here

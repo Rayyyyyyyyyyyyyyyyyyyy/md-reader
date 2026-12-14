@@ -34,6 +34,8 @@ function markCurrent() {
 }
 addEventListener('scroll', markCurrent);
 doc.addEventListener('scroll', markCurrent);
+// Re-reads ~/Library/Application Support/MD Reader/custom.css; the query defeats the cache.
+function reloadCustomCSS() { const link = document.getElementById('custom-css'); link.href = link.href.split('?')[0] + '?' + Date.now(); }
 function setOutline(on) { document.body.classList.toggle('outline', on); measure(); }
 
 // mermaid is large, so it loads only once a document has a diagram.
