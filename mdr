@@ -1,0 +1,4 @@
+#!/bin/sh
+# Opens Markdown files in MD Reader from the terminal: mdr notes.md [more.md ...]
+# Install: ln -s "/Applications/MD Reader.app/Contents/Resources/mdr" /usr/local/bin/mdr
+exec open -a "MD Reader" "$@"
