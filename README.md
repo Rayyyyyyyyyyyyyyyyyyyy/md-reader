@@ -1,27 +1,91 @@
-# MD Reader
+<p align="center"><img src="docs/icon.png" width="120" alt="MD Reader icon"></p>
 
-macOS 上的輕量 Markdown 閱讀器，可以設成 `.md` 的預設開啟程式，取代 Xcode 或文字編輯。
+<h1 align="center">MD Reader</h1>
 
-- 雙擊 `.md` 檔即開成渲染好的頁面，跟隨系統深淺色。
-- `⌘E` 切換編輯模式：左邊原始碼、右邊即時預覽，兩邊同步捲動。`⌘S` 存檔，關閉前會提醒未存的變更。
-- 完全離線，Markdown 由內建的 [marked](https://github.com/markedjs/marked) 轉換。
-- 支援 Apple 晶片與 Intel，需要 macOS 14 以上。
+<p align="center">macOS 上的輕量 Markdown 閱讀器。雙擊 <code>.md</code> 就開成排版好的頁面，不再跳出 Xcode、文字編輯或 IDE。</p>
+
+![MD Reader 閱讀畫面](docs/screenshot.png)
+
+## 功能
+
+- **閱讀**：標題、表格、程式碼區塊、引用、任務清單、圖片都會正確排版，支援 GitHub 風格的 Markdown。
+- **深淺色**：跟隨系統外觀自動切換，inline code 有明顯的底色與字色。
+- **編輯**：按 `⌘E` 切成左右分割，左邊改原始碼，右邊即時預覽，兩邊依段落同步捲動。
+- **不會弄丟變更**：有未存的變更時，視窗關閉鈕會出現圓點。關視窗或結束 app 前會詢問是否儲存。
+- **連結**：外部連結用預設瀏覽器開，`.md` 連結開新視窗，目錄連結跳到同頁標題。相對路徑的圖片會正常顯示。
+- **安全**：檔案裡夾帶的 script 不會執行。
+- **離線**：不需要網路，Markdown 由內建的 [marked](https://github.com/markedjs/marked) 轉換。
 
 ## 安裝
 
-1. 打開 `MD-Reader.dmg`，把 MD Reader 拖進 Applications。
-2. 這個 app 沒有經過 Apple 公證，第一次開啟會被擋下。到「系統設定 → 隱私權與安全性」按「強制打開」，或在終端機執行：
-   ```sh
-   xattr -dr com.apple.quarantine "/Applications/MD Reader.app"
-   ```
-3. 直接開啟 app 時，它會詢問要不要設為 `.md` 的預設開啟程式。
+需要 macOS 14 以上，支援 Apple 晶片與 Intel。
+
+1. 到 [Releases](https://github.com/Rayyyyyyyyyyyyyyyyyyyy/md-reader/releases/latest) 下載 `MD-Reader.dmg`，打開後把 **MD Reader** 拖進 **Applications**。
+2. 這個 app 沒有經過 Apple 公證，第一次開啟會被系統擋下。擇一處理：
+   - 到「系統設定 → 隱私權與安全性」，在下方按「強制打開」。
+   - 或在終端機執行：
+     ```sh
+     xattr -dr com.apple.quarantine "/Applications/MD Reader.app"
+     ```
+3. 直接開啟 app 時，它會詢問要不要設為 `.md` 的預設開啟程式，按「設為預設」即可。
+
+事後想手動切換預設程式：在 Finder 對任一 `.md` 檔按「取得資訊」，在「打開檔案的應用程式」選擇 app，再按「全部更改」。
+
+## 快捷鍵
+
+| 按鍵 | 動作 |
+|---|---|
+| `⌘O` | 開啟檔案 |
+| `⌘E` | 切換編輯模式 |
+| `⌘S` | 儲存 |
+| `⌘W` | 關閉視窗 |
+| `⌘Z` / `⇧⌘Z` | 復原 / 重做 |
+| `⌘Q` | 結束 |
 
 ## 從原始碼建置
+
+需要 Xcode Command Line Tools（`xcode-select --install`），不需要完整的 Xcode。
 
 ```sh
 ./build.sh
 ```
 
-需要 Xcode Command Line Tools。腳本會建出 universal app 與 `dist/MD-Reader.dmg`，安裝到 `~/Applications`，並設為 `.md` 的預設開啟程式。App 圖示由 `icon.swift` 產生。
+這個指令會：
 
-同步捲動的測試：在 `test/` 執行 `npm i playwright-core` 後跑 `test/run.sh`。
+1. 編譯 Apple 晶片與 Intel 的 universal app，放在 `build/MD Reader.app`。
+2. 產生 `dist/MD-Reader.dmg`。
+3. 安裝到 `~/Applications/MD Reader.app`，並設為 `.md` 的預設開啟程式。
+
+## 專案結構
+
+| 檔案 | 用途 |
+|---|---|
+| `main.swift` | 整個 app：視窗、渲染、編輯、存檔、同步捲動 |
+| `Info.plist` | App 資訊與 `.md` 檔案類型註冊 |
+| `marked.umd.js` | Markdown 轉 HTML 的函式庫（marked 18.4.1） |
+| `icon.swift` | 產生 App 圖示 |
+| `set-default.swift` | 建置時把 app 設為 `.md` 預設開啟程式 |
+| `build.sh` | 建置、打包 dmg、安裝 |
+| `test/` | 同步捲動的無頭瀏覽器測試 |
+
+## 測試
+
+同步捲動的測試用 Playwright 在本機跑：
+
+```sh
+cd test
+npm i playwright-core
+./run.sh
+```
+
+`test/test.mjs` 寫死了本機 Playwright Chromium 的快取路徑，換電腦時要改成你自己的路徑。
+
+## 已知限制
+
+- 存檔會把 Windows 換行（CRLF）改成 LF。
+- 不會偵測檔案被其他程式修改。編輯期間若別的程式也改了同一個檔，存檔會蓋過它。
+- 沒有語法上色與 `⌘F` 搜尋。
+
+## 授權
+
+內建的 marked 採 MIT 授權，版權聲明保留在 `marked.umd.js` 開頭。
