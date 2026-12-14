@@ -1,0 +1,25 @@
+#!/bin/sh
+# Builds MD Reader (universal), packs dist/MD-Reader.dmg, installs it to ~/Applications
+# and makes it the default app for .md files.
+set -e
+cd "$(dirname "$0")"
+B="build/MD Reader.app/Contents"
+rm -rf build && mkdir -p "$B/MacOS" "$B/Resources"
+for arch in arm64 x86_64; do swiftc -O -target $arch-apple-macos14 main.swift -o build/MDReader-$arch; done
+lipo -create build/MDReader-arm64 build/MDReader-x86_64 -output "$B/MacOS/MDReader"
+cp Info.plist "$B/" && cp marked.umd.js "$B/Resources/"
+mkdir -p build/AppIcon.iconset && swift icon.swift build/icon.png
+for n in 16 32 128 256 512; do
+  sips -z $n $n build/icon.png --out build/AppIcon.iconset/icon_${n}x${n}.png >/dev/null
+  sips -z $((n*2)) $((n*2)) build/icon.png --out build/AppIcon.iconset/icon_${n}x${n}@2x.png >/dev/null
+done
+iconutil -c icns build/AppIcon.iconset -o "$B/Resources/AppIcon.icns"
+codesign --force --sign - "build/MD Reader.app"
+
+mkdir -p build/dmg dist && cp -R "build/MD Reader.app" build/dmg/ && ln -s /Applications build/dmg/Applications
+hdiutil create -volname "MD Reader" -srcfolder build/dmg -ov -format UDZO dist/MD-Reader.dmg >/dev/null
+
+APP="$HOME/Applications/MD Reader.app"
+mkdir -p "$HOME/Applications" && rm -rf "$APP" && cp -R "build/MD Reader.app" "$APP"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
+swift set-default.swift
