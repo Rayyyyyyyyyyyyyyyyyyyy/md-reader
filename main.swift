@@ -71,6 +71,33 @@ final class Doc: NSObject, NSWindowDelegate, WKScriptMessageHandler, NSSearchFie
         window.isDocumentEdited = true
     }
 
+    @objc func printDocument(_ sender: Any?) { runPrint(saveTo: nil) }
+
+    @objc func exportPDF(_ sender: Any?) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + ".pdf"
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let dest = panel.url else { return }
+            MainActor.assumeIsolated { self.runPrint(saveTo: dest) }
+        }
+    }
+
+    /// Prints the page, or with `dest` saves it as a paginated PDF; print CSS hides the editor and outline.
+    func runPrint(saveTo dest: URL?) {
+        let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+        info.horizontalPagination = .fit
+        info.isVerticallyCentered = false
+        if let dest {
+            info.jobDisposition = .save
+            info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = dest
+        }
+        let op = web.printOperation(with: info)
+        op.showsPrintPanel = dest == nil
+        op.view?.frame = web.bounds  // without a frame WKWebView prints blank pages
+        op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
     @objc func toggleEdit(_ sender: Any?) { web.evaluateJavaScript("toggleEdit()", completionHandler: nil) }
     @objc func saveDocument(_ sender: Any?) { _ = save() }
 
@@ -302,6 +329,8 @@ MainActor.assumeIsolated {
     app.mainMenu!.addItem(menu("MD Reader", [("Quit MD Reader", #selector(NSApplication.terminate(_:)), "q")]))
     app.mainMenu!.addItem(menu("File", [("Open…", #selector(Reader.openDocument(_:)), "o"),
                                         ("Save", #selector(Doc.saveDocument(_:)), "s"),
+                                        ("Export as PDF…", #selector(Doc.exportPDF(_:)), "E"),
+                                        ("Print…", #selector(Doc.printDocument(_:)), "p"),
                                         ("Close", #selector(NSWindow.performClose(_:)), "w")]))
     app.mainMenu!.addItem(menu("Edit", [("Undo", Selector(("undo:")), "z"),
                                         ("Redo", Selector(("redo:")), "Z"),
