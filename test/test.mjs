@@ -1,6 +1,6 @@
-import { chromium } from 'playwright-core';
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-mac-arm64/chrome-headless-shell';
-const browser = await chromium.launch({ executablePath: exe });
+import { chromium } from 'playwright';
+// Playwright finds its own browser; set CHROMIUM_PATH to use another build.
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Headless check of the editor/preview scroll sync. Needs: npm i playwright-core (in test/) and a cached Playwright chromium.
+# Headless check of the editor/preview scroll sync and code highlighting.
+# Setup once, in test/: npm i playwright && npx playwright install chromium-headless-shell
 set -e
 cd "$(dirname "$0")"
 python3 make-page.py ../main.swift ../vendor long.md page.html

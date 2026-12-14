@@ -13,6 +13,9 @@
 - **語法上色**：有標語言的程式碼區塊（例如 ```` ```swift ````）依語法上色，支援常用的約 40 種語言。
 - **編輯**：按 `⌘E` 切成左右分割，左邊改原始碼，右邊即時預覽，兩邊依段落同步捲動。
 - **不會弄丟變更**：有未存的變更時，視窗關閉鈕會出現圓點。關視窗或結束 app 前會詢問是否儲存。
+- **外部修改**：檔案被其他程式改過時，切回視窗會自動載入新內容；若你也有未存的變更，存檔前會先警告，不會默默蓋掉對方。
+- **保留換行格式**：Windows 換行（CRLF）的檔案存檔後仍是 CRLF。
+- **搜尋**：`⌘F` 開啟搜尋框，Enter 找下一個，Shift-Enter 找上一個，Esc 關閉。
 - **連結**：外部連結用預設瀏覽器開，`.md` 連結開新視窗，目錄連結跳到同頁標題。相對路徑的圖片會正常顯示。
 - **安全**：檔案裡夾帶的 script 不會執行。
 - **離線**：不需要網路，Markdown 由內建的 [marked](https://github.com/markedjs/marked) 轉換，語法上色用內建的 [highlight.js](https://highlightjs.org)。
@@ -38,6 +41,8 @@
 |---|---|
 | `⌘O` | 開啟檔案 |
 | `⌘E` | 切換編輯模式 |
+| `⌘F` | 搜尋 |
+| `⌘G` / `⇧⌘G` | 下一個 / 上一個符合項目 |
 | `⌘S` | 儲存 |
 | `⌘W` | 關閉視窗 |
 | `⌘Z` / `⇧⌘Z` | 復原 / 重做 |
@@ -83,21 +88,20 @@ git push origin v1.1
 
 ## 測試
 
-同步捲動的測試用 Playwright 在本機跑：
+同步捲動與語法上色的測試用 Playwright 在本機跑：
 
 ```sh
 cd test
-npm i playwright-core
+npm i playwright
+npx playwright install chromium-headless-shell
 ./run.sh
 ```
 
-`test/test.mjs` 寫死了本機 Playwright Chromium 的快取路徑，換電腦時要改成你自己的路徑。
+要改用其他 Chromium，設定 `CHROMIUM_PATH` 環境變數即可。
 
 ## 已知限制
 
-- 存檔會把 Windows 換行（CRLF）改成 LF。
-- 不會偵測檔案被其他程式修改。編輯期間若別的程式也改了同一個檔，存檔會蓋過它。
-- 沒有 `⌘F` 搜尋。
+- App 未經 Apple 公證，第一次開啟要手動放行（見〈安裝〉）。公證需要付費的 Apple Developer 帳號。
 
 ## 授權
 
