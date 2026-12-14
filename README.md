@@ -4,7 +4,7 @@
 
 <p align="center">macOS 上的輕量 Markdown 閱讀器。雙擊 <code>.md</code> 就開成排版好的頁面，不再跳出 Xcode、文字編輯或 IDE。</p>
 
-![MD Reader 閱讀畫面](docs/screenshot.png)
+<p align="center"><img src="docs/screenshot.png" width="760" alt="MD Reader 閱讀畫面"></p>
 
 ## 功能
 
